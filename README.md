@@ -194,12 +194,6 @@ streamlit run app/streamlit_app.py
 
 ---
 
-## 📁 Project Structure
-
-Same as above - the directory listing shown previously.
-
----
-
 ## 📜 License
 
 MIT License

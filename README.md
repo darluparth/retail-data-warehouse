@@ -56,7 +56,7 @@ This project demonstrates a full data engineering lifecycle:
 - **Database**: PostgreSQL 18 (psycopg)
 - **Data Modeling**: Star schema with 7 tables (4 dimensions, 2 facts, 1 lookup)
 - **ETL Pipeline**: Idempotent loads, upserts via ON CONFLICT, rejected-row audit trail
-- **SQL Techniques**: CTEs, window functions, CTEs, 20 analytical queries
+- **SQL Techniques**: CTEs, window functions, 20 analytical queries
 - **Visualization**: Streamlit, Plotly, 3 interactive dashboard tabs
 - **Testing**: pytest suite, 14 transformation/load tests
 - **Quality**: 26.6% rejected rows with full audit trail, no silent drops
@@ -197,29 +197,6 @@ streamlit run app/streamlit_app.py
 ## 📁 Project Structure
 
 Same as above - the directory listing shown previously.
-
----
-
-## 📜 License
-
-MIT License
-
----
-
-## 👨‍💻 Author
-
-Built as a portfolio project for Data Analyst internship applications.
-
----
-
-## 📞 Key Talking Points (for interviews)
-
-- **Star Schema Design**: Why grain is one row per invoice line item, surrogate keys, composite business keys
-- **Data Quality**: 26.6% rejected rows with full audit trail, no silent drops, every rejected row logged with reason
-- **Pipeline Idempotency**: ON CONFLICT upserts + row-count validation after each load; re-running is safe
-- **SQL Techniques**: CTEs for reusable patterns, window functions (LAG, RANK) for running totals and top-N queries, cohort retention with DATE_TRUNC
-- **Dashboard Design**: 3-tab interface with parameterized SQL queries; filters push to SQL WHERE clauses
-- **Testing**: 14 pytest tests passing, ensuring reliability; integration tests require PostgreSQL
 
 ---
 

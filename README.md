@@ -49,75 +49,82 @@ This project demonstrates a full data engineering lifecycle:
 - **One-Time Customers**: 3,104 (71.6%) → £2.8M revenue
 - Repeat customers generate **2.2x more revenue per customer**
 
-## 🏗️ Architecture Diagram
+## 📋 Architecture Overview
 
-The detailed architecture diagram is available in `ARCHITECTURE_DIAGRAM.md`. It includes a complete flowchart of the ETL pipeline, dashboard, and all components.
+The project follows a standard data engineering pipeline with these main components:
 
-**Summary**: The project follows a standard data engineering pipeline:
-1. **Extract**: Read UCI Online Retail Excel file
-2. **Transform**: Clean data, prepare dimension/fact tables, log rejected rows
-3. **Load**: Upsert into PostgreSQL star schema
-4. **Analyze**: 20+ SQL analytics queries
-5. **Visualize**: Streamlit dashboard with 3 tabs
+### 1. Extract
+- Reads the UCI Online Retail Excel dataset (541,909 rows)
+- Handles file reading and metadata extraction
 
-See `ARCHITECTURE_DIAGRAM.md` for the complete visual diagram.
+### 2. Transform
+- Cleans data by removing invalid rows
+- Logs rejected rows with reasons to `data/rejected/rejected_rows.csv`
+- Prepares dimension tables (DimDate, DimProduct, DimCustomer, DimCountry)
+- Prepares fact table (FactSales) with 397,884 rows
+- Calculates RFM segmentation with 9 customer segments
 
-## 🗄️ Schema Diagram (Star Schema)
+### 3. Load
+- Idempotent upserts into PostgreSQL using ON CONFLICT
+- Row-count validation after each load
+- Schema: 7 tables (4 dimensions, 2 facts, 1 lookup)
 
-```mermaid
-erDiagram
-    DIM_DATE ||--o{ FACT_SALES : date_id
-    DIM_PRODUCT ||--o{ FACT_SALES : product_id
-    DIM_CUSTOMER ||--o{ FACT_SALES : customer_id
-    DIM_COUNTRY ||--o{ FACT_SALES : country_id
-    DIM_COUNTRY ||--o{ DIM_CUSTOMER : country_id
+### 4. Analytics
+- 20+ SQL analytics queries using CTEs and window functions
+- Monthly revenue trends
+- Cohort retention analysis
+- Top products by revenue
+- Customer segmentation
 
-    DIM_DATE {
-        int date_id PK "YYYYMMDD"
-        date full_date
-        smallint year
-        smallint quarter
-        smallint month
-        varchar month_name
-        smallint day
-        smallint week_of_year
-        smallint day_of_week "0=Mon"
-        boolean is_weekend
-    }
+### 4. Dashboard
+- Streamlit-based interactive dashboard
+- 3 tabs: Overview, Customer Insights, RFM Segmentation
+- Filters: Date range, Country, Product
+- KPI cards, Plotly charts, data tables
 
-    DIM_PRODUCT {
-        serial product_id PK
-        varchar stock_code
-        varchar description
-    }
+### 5. Testing
+- 14+ unit tests covering transformation logic
+- Integration tests for database operations
+- Query validation
 
-    DIM_CUSTOMER {
-        serial customer_id PK
-        int customer_key UK "Original CustomerID"
-        int country_id FK
+## 🏗️ Detailed Architecture Diagram
 
-    DIM_COUNTRY {
-        serial country_id PK
-        varchar country_name UK
-    }
+For the complete visual architecture of the project, including the ETL pipeline flow, dashboard interface, and component connections, see `ARCHITECTURE_DIAGRAM.md`. This file contains a Mermaid flowchart that renders correctly on GitHub.
 
-    FACT_SALES {
-        bigserial sales_id PK
-        int date_id FK
-        int product_id FK
-        int customer_id FK
-        int country_id FK
-        varchar invoice_no
-        int quantity
-        numeric unit_price
-        numeric revenue "qty * price"
-        UK (invoice_no, product_id)
-    }
+**Pipeline Flow:**
+```
+Extract → Transform → Load → Analytics → Dashboard
 ```
 
-**Grain**: One row per line item in a sales invoice (valid sales only).  
-**Cancellations**: Excluded during cleaning (InvoiceNo starting with 'C').  
-**Revenue**: `Quantity * UnitPrice` calculated on valid sales rows only.
+### Key Components Visualized in ARCHITECTURE_DIAGRAM.md:
+- Data flow from raw Excel to PostgreSQL
+- Star schema structure (7 tables)
+- Dashboard interactivity (3 tabs with filters)
+- Test suite integration
+- Rejected-row audit trail
+
+## 🗄️ Star Schema Design
+
+The database uses a star schema design optimized for query performance:
+
+**Fact Table**: `FactSales` (grain: one row per invoice line item)
+- 397,884 rows
+- Foreign keys to all 4 dimension tables
+- Measures: quantity, unit_price, revenue (qty * price)
+
+**Dimension Tables**:
+- **DimDate**: 17,282 date records (YYYYMMDD format)
+- **DimProduct**: 3,897 product records (stock_code, description)
+- **DimCustomer**: 4,338 customer records (customer_key, country_id)
+- **DimCountry**: 37 country records
+
+**Relationships**:
+- FactSales links to all 4 dimension tables via foreign keys
+- DimCountry links to DimCustomer via country_id
+- Queries use dimension foreign keys to filter and aggregate fact data
+
+**Grain**: One row per sales invoice line item (valid sales only)
+**Exclusions**: Cancellations (InvoiceNo starting with 'C') and rows with missing CustomerID are removed during cleaning
 
 ## 🚀 Setup Instructions (Windows + PowerShell)
 
@@ -177,7 +184,7 @@ The UCI Online Retail dataset should be at `data/raw/Online Retail.xlsx` (downlo
 python -m src.pipeline
 ```
 
-**Expected Output**: (same as before)
+**Expected Output**: (pipeline output as described in the project)
 
 ### Run Tests
 ```powershell
@@ -198,7 +205,14 @@ python -m pytest tests/test_load.py tests/test_analytics.py -v -m integration
 streamlit run app/streamlit_app.py
 ```
 
-**Dashboard Features**: (same as before)
+**Dashboard Features**:
+- KPI Cards: Total Revenue, Orders, Customers, Avg Order Value
+- Filters: Date range, Country multi-select, Product multi-select
+- Monthly Trend: Revenue bars + Order count line (dual axis)
+- Top 10 Products: Horizontal bar chart by revenue
+- Country Performance: Top 15 countries by revenue
+- Customer Insights: Repeat vs One-time segmentation
+- Cohort Retention: Heatmap of retention % by cohort month
 
 ---
 
@@ -241,25 +255,74 @@ streamlit run app/streamlit_app.py
 
 ## ⚠️ Limitations
 
-(same as before)
+1. **No Category Data**: Source dataset lacks product categories; analysis limited to StockCode/Description
+2. **Missing CustomerID (25%)**: Large portion of data unusable for customer-level analysis
+3. **Single Year of Data**: Dec 2010 – Dec 2011 only; no long-term trends
+4. **No Store/Channel Info**: All sales appear online; no physical store dimension
+5. **Static Currency**: All prices in GBP; no FX conversion
+6. **Customer Country Ambiguity**: 8 customers appeared with multiple countries; resolved by most-frequent
+7. **No Slowly Changing Dimensions**: Customer country changes not tracked historically
 
 ---
 
 ## 🔮 Future Work
 
-(same as before)
+1. **RFM Segmentation Dashboard Page**: Complete Recency/Frequency/Monetary scoring with segment labels (Champions, Loyal, At Risk, etc.)
+2. **Incremental ETL**: Support for daily/hourly batch loads with CDC
+3. **Data Quality Dashboard**: Monitor rejection rates, freshness, schema drift
+4. **dbt Integration**: Move SQL models to dbt for better testing/documentation
+5. **Airflow/Prefect Orchestration**: Schedule and monitor pipeline runs
+6. **Forecasting Model**: Prophet/ARIMA for revenue prediction
+7. **Customer 360 View**: Enrich with external demographics, web analytics
+8. **Multi-currency Support**: Add exchange rate dimension
+9. **Unit Test Coverage**: Increase to >90% with mutation testing
+10. **CI/CD Pipeline**: GitHub Actions for automated test + deploy
 
 ---
 
 ## 📁 Project Structure
 
-(same as before)
+```
+retail-dw/
+├── data/
+│   ├── raw/                 # Raw Excel file (not in Git)
+│   └── rejected/            # Rejected rows CSV output
+├── sql/
+│   ├── schema.sql           # Star schema DDL
+│   └── analytics.sql        # 10+ analytical queries
+├── src/
+│   ├── config.py            # Configuration & .env loading
+│   ├── extract.py           # Data extraction
+│   ├── transform.py         # Cleaning, dim/fact preparation
+│   ├── load.py              # Database loading with upserts
+│   └── pipeline.py          # ETL orchestration
+├── app/
+│   └── streamlit_app.py     # Interactive dashboard
+├── tests/
+│   ├── conftest.py          # Shared fixtures
+│   ├── test_transform.py    # Transformation logic tests
+│   ├── test_extract.py      # Extraction tests
+│   ├── test_load.py         # Load integration tests
+│   └── test_analytics.py    # SQL query validation tests
+├── ARCHITECTURE_DIAGRAM.md  # Detailed architecture diagram (renders correctly on GitHub)
+├── .env.example             # Environment template
+├── .gitignore
+├── requirements.txt
+└── README.md
+```
 
 ---
 
 ## 🧪 Test Coverage Summary
 
-(same as before)
+| Module | Tests | Focus |
+|--------|-------|-------|
+| `transform.py` | 12 | Cleaning rules, rejected reasons, dim/fact prep, no silent drops |
+| `extract.py` | 2 | File reading, metadata extraction |
+| `load.py` | 6* | Schema creation, upserts, FK constraints, idempotency, validation |
+| `analytics.sql` | 7* | Monthly revenue, MoM growth, top products, country perf, AOV, cohorts, CLV |
+
+*Integration tests (require PostgreSQL)
 
 ---
 
@@ -272,3 +335,13 @@ MIT License
 ## 👨‍💻 Author
 
 Built as a portfolio project for Data Analyst internship applications.
+
+**Key talking points for viva:**
+- Why star schema over 3NF? (Query performance, BI tool compatibility)
+- How rejected-row logging enables data quality auditing?
+- Why upserts with ON CONFLICT for idempotency?
+- Window functions vs self-joins for MoM growth?
+- Cohort retention CTE pattern explanation
+- Dashboard caching strategy with `@st.cache_data`
+
+---
